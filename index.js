@@ -38,21 +38,48 @@ async function run() {
     const successStoriesCollection = db.collection("SuccessStories");
 
     // Save or update user on registration or login
-    app.put("/users/:email", async (req, res) => {
-      const email = req.params.email;
-      const user = req.body;
-      try {
-        const filter = { email: email };
-        const updateDoc = {
-          $set: user,
-        };
-        const options = { upsert: true };
-        const result = await usersCollection.updateOne(filter, updateDoc, options);
-        res.send(result);
-      } catch (error) {
-        res.status(500).send({ message: "Failed to save user", error: error.message });
-      }
-    });
+    // app.put("/users/:email", async (req, res) => {
+    //   const email = req.params.email;
+    //   const user = req.body;
+    //   try {
+    //     const filter = { email: email };
+    //     const updateDoc = {
+    //       $set: user,
+    //     };
+    //     const options = { upsert: true };
+    //     const result = await usersCollection.updateOne(filter, updateDoc, options);
+    //     res.send(result);
+    //   } catch (error) {
+    //     res.status(500).send({ message: "Failed to save user", error: error.message });
+    //   }
+    // });
+    // Save or update user on registration or login
+app.put("/users/:email", async (req, res) => {
+  const email = req.params.email;
+  const incomingUser = req.body;
+
+  try {
+    const existingUser = await usersCollection.findOne({ email });
+
+    const updatedUser = {
+      name: incomingUser.name,
+      email: incomingUser.email,
+      photo: incomingUser.photo || null,
+      role: existingUser?.role || "user", // ✅ Keep existing role if any
+    };
+
+    const result = await usersCollection.updateOne(
+      { email },
+      { $set: updatedUser },
+      { upsert: true }
+    );
+
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({ message: "Failed to save user", error: error.message });
+  }
+});
+
 
     // POST: Add new success story
     app.post("/success-stories", async (req, res) => {
@@ -95,7 +122,7 @@ app.get("/pets", async (req, res) => {
     const category = req.query.category || "";
     const userId = req.query.userId || "";
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 6;
+    const limit = parseInt(req.query.limit) || 20;
     const skip = (page - 1) * limit;
 
     const query = {
@@ -444,6 +471,7 @@ app.patch("/adoptions/:id/reject", async (req, res) => {
       try {
         const {
           petImage,
+          petName,
           maxDonation,
           lastDate,
           shortDescription,
@@ -454,6 +482,7 @@ app.patch("/adoptions/:id/reject", async (req, res) => {
 
         if (
           !petImage ||
+          !petName ||
           !maxDonation ||
           !lastDate ||
           !shortDescription ||
@@ -466,6 +495,7 @@ app.patch("/adoptions/:id/reject", async (req, res) => {
 
         const newCampaign = {
           petImage,
+          petName,
           maxDonation: Number(maxDonation),
           lastDate: new Date(lastDate),
           shortDescription,
@@ -611,6 +641,41 @@ app.post("/donations/refund", async (req, res) => {
     res.status(500).send({ error: "Failed to process refund" });
   }
 });
+app.delete("/donation-campaigns/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid campaign ID" });
+    }
+    const result = await donationCampaignsCollection.deleteOne({ _id: new ObjectId(id) });
+    if (result.deletedCount === 0) {
+      return res.status(404).send({ message: "Campaign not found" });
+    }
+    res.send({ message: "Campaign deleted successfully" });
+  } catch (error) {
+    res.status(500).send({ message: "Failed to delete campaign", error: error.message });
+  }
+});
+app.patch("/donation-campaigns/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const { paused } = req.body;
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid campaign ID" });
+    }
+    const result = await donationCampaignsCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { paused } }
+    );
+    if (result.matchedCount === 0) {
+      return res.status(404).send({ message: "Campaign not found" });
+    }
+    res.send({ message: "Campaign updated successfully" });
+  } catch (error) {
+    res.status(500).send({ message: "Failed to update campaign", error: error.message });
+  }
+});
+
 
 
 
