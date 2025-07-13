@@ -10,11 +10,13 @@ const PORT = process.env.PORT || 3000;
 // Middleware
 app.use(
   cors({
-    origin: "http://localhost:5173", // ✅ replace with your frontend URL in production
+    origin: process.env.CLIENT_URL || "http://localhost:5173",
     credentials: true,
   })
 );
 app.use(express.json());
+
+
 
 // MongoDB setup
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.rskxabk.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
@@ -29,7 +31,9 @@ const client = new MongoClient(uri, {
 
 async function run() {
   try {
-    await client.connect();
+
+    // await client.connect();
+
     const db = client.db("Pet-Adoption-Platform");
     const petsCollection = db.collection("Pets");
     const adoptionsCollection = db.collection("Adoptions");
@@ -106,45 +110,87 @@ async function run() {
     });
 
     // ✅ GET all pets (with search, category filter, pagination, userId filter)
+    // app.get("/pets", async (req, res) => {
+    //   try {
+    //     const search = req.query.search || "";
+    //     const category = req.query.category || "";
+    //     const userId = req.query.userId || "";
+    //     const page = parseInt(req.query.page) || 1;
+    //     const limit = parseInt(req.query.limit) || 20;
+    //     const skip = (page - 1) * limit;
+
+    //     const query = {
+    //       name: { $regex: search, $options: "i" },
+    //     };
+    //     if (category) {
+    //       query.category = category;
+    //     }
+    //     if (userId) {
+    //       query.userId = userId;
+    //     }
+
+    //     const cursor = petsCollection
+    //       .find(query)
+    //       .sort({ date: -1 })
+    //       .skip(skip)
+    //       .limit(limit);
+    //     const pets = await cursor.toArray();
+    //     const total = await petsCollection.countDocuments(query);
+
+    //     // ✅ Each pet already includes color and breed if stored properly
+    //     res.send({
+    //       pets,
+    //       total,
+    //       hasMore: skip + pets.length < total,
+    //     });
+    //   } catch (error) {
+    //     res
+    //       .status(500)
+    //       .send({ message: "Failed to fetch pets", error: error.message });
+    //   }
+    // });
     app.get("/pets", async (req, res) => {
-      try {
-        const search = req.query.search || "";
-        const category = req.query.category || "";
-        const userId = req.query.userId || "";
-        const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 20;
-        const skip = (page - 1) * limit;
+  try {
+    const search = req.query.search || "";
+    const category = req.query.category || "";
+    const userId = req.query.userId || "";
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 20;
+    const skip = (page - 1) * limit;
 
-        const query = {
-          name: { $regex: search, $options: "i" },
-        };
-        if (category) {
-          query.category = category;
-        }
-        if (userId) {
-          query.userId = userId;
-        }
+    const query = {
+      name: { $regex: search, $options: "i" },
+      adopted: false, // ✅ Only include pets that are not adopted
+    };
 
-        const cursor = petsCollection
-          .find(query)
-          .sort({ date: -1 })
-          .skip(skip)
-          .limit(limit);
-        const pets = await cursor.toArray();
-        const total = await petsCollection.countDocuments(query);
+    if (category) {
+      query.category = category;
+    }
+    if (userId) {
+      query.userId = userId;
+    }
 
-        // ✅ Each pet already includes color and breed if stored properly
-        res.send({
-          pets,
-          total,
-          hasMore: skip + pets.length < total,
-        });
-      } catch (error) {
-        res
-          .status(500)
-          .send({ message: "Failed to fetch pets", error: error.message });
-      }
+    const cursor = petsCollection
+      .find(query)
+      .sort({ date: -1 })
+      .skip(skip)
+      .limit(limit);
+
+    const pets = await cursor.toArray();
+    const total = await petsCollection.countDocuments(query);
+
+    res.send({
+      pets,
+      total,
+      hasMore: skip + pets.length < total,
     });
+  } catch (error) {
+    res
+      .status(500)
+      .send({ message: "Failed to fetch pets", error: error.message });
+  }
+});
+
 
     // PATCH: Update pet (e.g., adoption status)
     app.patch("/pets/:id", async (req, res) => {
@@ -714,8 +760,8 @@ async function run() {
     });
 
     // ✅ Ping MongoDB
-    await db.command({ ping: 1 });
-    console.log("✅ Connected to MongoDB!");
+    // await db.command({ ping: 1 });
+    // console.log("✅ Connected to MongoDB!");
   } catch (err) {
     console.error("MongoDB connection error:", err);
   }
